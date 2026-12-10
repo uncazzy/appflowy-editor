@@ -42,7 +42,8 @@ class _SelectionServiceWidgetState extends State<SelectionServiceWidget>
 
   @override
   Widget build(BuildContext context) {
-    if (PlatformExtension.isDesktopOrWeb) {
+    // Patch: was `isDesktopOrWeb`, which reads `dart:io`.
+    if (!PlatformExtension.isIOSTarget && !PlatformExtension.isAndroidTarget) {
       return DesktopSelectionServiceWidget(
         key: forwardKey,
         cursorColor: widget.cursorColor,

@@ -20,6 +20,10 @@ export 'service/scroll/editor_scroll_controller.dart';
 export 'service/scroll_service.dart';
 export 'service/scroll_service_widget.dart';
 export 'service/selection_service.dart';
+// Patch: lets an app tell a handle or caret drag from other
+// selection changes (PATCHES.md, patch 4).
+export 'service/selection/mobile_selection_service.dart'
+    show MobileSelectionDragMode, selectionDragModeKey;
 export 'service/selection_service_widget.dart';
 export 'service/shortcuts/command/copy_paste_extension.dart';
 // shortcuts

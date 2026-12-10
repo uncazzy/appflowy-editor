@@ -56,4 +56,13 @@ extension PlatformExtension on Platform {
   static bool get isMobile => UniversalPlatform.isMobile;
 
   static bool get isNotMobile => !isMobile;
+
+  // Patch: the selection handle code reads these instead of the
+  // `dart:io` getters above, so a widget test can pretend to be iOS or
+  // Android with `debugDefaultTargetPlatformOverride`. On a device they agree.
+  static bool get isIOSTarget =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  static bool get isAndroidTarget =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 }

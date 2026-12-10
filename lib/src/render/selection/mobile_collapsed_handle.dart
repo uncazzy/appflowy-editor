@@ -32,14 +32,14 @@ class _MobileCollapsedHandleState extends State<MobileCollapsedHandle> {
   @override
   Widget build(BuildContext context) {
     final debugInfo = context.read<EditorState>().debugInfo;
-    if (PlatformExtension.isIOS) {
+    if (PlatformExtension.isIOSTarget) {
       return _IOSCollapsedHandle(
         layerLink: widget.layerLink,
         rect: widget.rect,
         handleWidth: widget.handleWidth,
         debugPaintSizeEnabled: debugInfo.debugPaintSizeEnabled,
       );
-    } else if (PlatformExtension.isAndroid) {
+    } else if (PlatformExtension.isAndroidTarget) {
       return _AndroidCollapsedHandle(
         layerLink: widget.layerLink,
         rect: widget.rect,

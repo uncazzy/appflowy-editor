@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:appflowy_editor/src/editor/editor_component/service/selection/ios_loupe.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/selection/mobile_magnifier.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/selection/shared.dart';
 import 'package:appflowy_editor/src/editor/util/platform_extension.dart';
@@ -78,6 +79,10 @@ class _MobileSelectionServiceWidgetState
   final List<SelectionGestureInterceptor> _interceptors = [];
   final ValueNotifier<Offset?> _lastPanOffset = ValueNotifier(null);
 
+  /// Patch: the text position the iOS loupe magnifies, the edge being
+  /// dragged; null when nothing is.
+  final ValueNotifier<Position?> _loupePosition = ValueNotifier(null);
+
   // the selection from editorState will be updated directly, but the cursor
   // or selection area depends on the layout of the text, so we need to update
   // the selection after the layout.
@@ -122,6 +127,7 @@ class _MobileSelectionServiceWidgetState
       _handleAutoScrollWhileDragging,
     );
     collapsedHandleTimer?.cancel();
+    _loupePosition.dispose();
 
     super.dispose();
   }
@@ -142,7 +148,7 @@ class _MobileSelectionServiceWidgetState
         _buildCollapsedHandle(),
       ],
     );
-    return PlatformExtension.isIOS
+    return PlatformExtension.isIOSTarget
         ? MobileSelectionGestureDetector(
             onTapUp: _onTapUpIOS,
             onDoubleTapUp: _onDoubleTapUp,
@@ -166,6 +172,25 @@ class _MobileSelectionServiceWidgetState
   }
 
   Widget _buildMagnifier() {
+    if (PlatformExtension.isIOSTarget) {
+      return ValueListenableBuilder(
+        valueListenable: _loupePosition,
+        builder: (_, position, __) {
+          final caret = position == null || disableMagnifier
+              ? null
+              : _globalCaretRect(position);
+          return caret == null
+              ? const SizedBox.shrink()
+              : IOSLoupe(
+                  caret: caret,
+                  extraLift:
+                      dragMode == MobileSelectionDragMode.leftSelectionHandle
+                          ? 16
+                          : 0,
+                );
+        },
+      );
+    }
     return ValueListenableBuilder(
       valueListenable: _lastPanOffset,
       builder: (_, offset, __) {
@@ -182,6 +207,19 @@ class _MobileSelectionServiceWidgetState
     );
   }
 
+  /// Patch: the caret at [position], in global coordinates.
+  Rect? _globalCaretRect(Position position) {
+    final selectable = editorState.getNodeAtPath(position.path)?.selectable;
+    final local = selectable?.getCursorRectInPosition(
+      position,
+      shiftWithBaseOffset: true,
+    );
+    if (selectable == null || local == null) {
+      return null;
+    }
+    return selectable.transformRectToGlobal(local, shiftWithBaseOffset: true);
+  }
+
   Widget _buildCollapsedHandle() {
     return ValueListenableBuilder(
       valueListenable: selectionNotifierAfterLayout,
@@ -192,7 +230,7 @@ class _MobileSelectionServiceWidgetState
         }
 
         // on Android, the drag handle should be updated when typing text.
-        if (PlatformExtension.isAndroid &&
+        if (PlatformExtension.isAndroidTarget &&
             editorState.selectionUpdateReason !=
                 SelectionUpdateReason.uiEvent) {
           isCollapsedHandleVisible = false;
@@ -328,7 +366,7 @@ class _MobileSelectionServiceWidgetState
 
   // The collapsed handle will be dismissed when no user interaction is detected.
   void _clearCollapsedHandleOnAndroid() {
-    if (!PlatformExtension.isAndroid) {
+    if (!PlatformExtension.isAndroidTarget) {
       return;
     }
     collapsedHandleTimer?.cancel();
@@ -387,6 +425,7 @@ class _MobileSelectionServiceWidgetState
     _panStartSelection = null;
     _panStartScrollDy = null;
     _lastPanOffset.value = null;
+    _loupePosition.value = null;
   }
 
   @override
@@ -446,6 +485,7 @@ class _MobileSelectionServiceWidgetState
     if (end == null) {
       return;
     }
+    _loupePosition.value = end;
 
     late final Selection newSelection;
     switch (dragMode) {
@@ -541,6 +581,12 @@ class _MobileSelectionServiceWidgetState
 
     final selection = editorState.selection;
     _panStartSelection = selection;
+    _loupePosition.value = switch (mode) {
+      MobileSelectionDragMode.leftSelectionHandle =>
+        selection?.normalized.start,
+      MobileSelectionDragMode.rightSelectionHandle => selection?.normalized.end,
+      _ => null,
+    };
 
     dragMode = mode;
 
@@ -590,6 +636,7 @@ class _MobileSelectionServiceWidgetState
         newSelection = Selection.collapsed(end);
       }
       _lastPanOffset.value = panEndOffset;
+      _loupePosition.value = end;
     }
 
     if (newSelection != null) {
@@ -690,6 +737,7 @@ class _MobileSelectionServiceWidgetState
 
     final selection = Selection.collapsed(position);
     _lastPanOffset.value = offset;
+    _loupePosition.value = position;
     updateSelection(selection);
   }
 
@@ -707,6 +755,7 @@ class _MobileSelectionServiceWidgetState
 
     final selection = Selection.collapsed(position);
     _lastPanOffset.value = offset;
+    _loupePosition.value = position;
     updateSelection(selection);
   }
 
