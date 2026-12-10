@@ -83,35 +83,40 @@ class _IOSLoupeState extends State<IOSLoupe>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AnimatedPositioned.fromRect(
+          // The focal point is measured from where the lens is on this frame,
+          // not where it is heading, so the caret stays centred mid-glide.
+          TweenAnimationBuilder<Rect?>(
+            tween: RectTween(end: lens),
             duration: const Duration(milliseconds: 60),
-            rect: lens,
-            child: AnimatedBuilder(
-              animation: _fade,
-              builder: (_, __) => RawMagnifier(
-                size: IOSLoupe.size,
-                magnificationScale: IOSLoupe.magnification,
-                focalPointOffset: caret.center - lens.center,
-                decoration: MagnifierDecoration(
-                  opacity: _fade.value,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      IOSLoupe.size.height / 2,
+            builder: (_, rect, __) => Positioned.fromRect(
+              rect: rect ?? lens,
+              child: AnimatedBuilder(
+                animation: _fade,
+                builder: (_, __) => RawMagnifier(
+                  size: IOSLoupe.size,
+                  magnificationScale: IOSLoupe.magnification,
+                  focalPointOffset: caret.center - (rect ?? lens).center,
+                  decoration: MagnifierDecoration(
+                    opacity: _fade.value,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        IOSLoupe.size.height / 2,
+                      ),
+                      side: BorderSide(
+                        color: dark
+                            ? const Color(0x40FFFFFF)
+                            : const Color(0x24000000),
+                        width: 0.5,
+                      ),
                     ),
-                    side: BorderSide(
-                      color: dark
-                          ? const Color(0x40FFFFFF)
-                          : const Color(0x24000000),
-                      width: 0.5,
-                    ),
+                    shadows: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 16,
+                        blurStyle: BlurStyle.outer,
+                      ),
+                    ],
                   ),
-                  shadows: const [
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 16,
-                      blurStyle: BlurStyle.outer,
-                    ),
-                  ],
                 ),
               ),
             ),

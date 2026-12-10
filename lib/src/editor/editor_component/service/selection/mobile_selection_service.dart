@@ -173,9 +173,15 @@ class _MobileSelectionServiceWidgetState
 
   Widget _buildMagnifier() {
     if (PlatformExtension.isIOSTarget) {
-      return ValueListenableBuilder(
-        valueListenable: _loupePosition,
-        builder: (_, position, __) {
+      // The scroll offset too: an auto-scroll that leaves the dragged
+      // position where it was still moves its caret on screen.
+      return ListenableBuilder(
+        listenable: Listenable.merge([
+          _loupePosition,
+          context.read<EditorScrollController>().offsetNotifier,
+        ]),
+        builder: (_, __) {
+          final position = _loupePosition.value;
           final caret = position == null || disableMagnifier
               ? null
               : _globalCaretRect(position);
