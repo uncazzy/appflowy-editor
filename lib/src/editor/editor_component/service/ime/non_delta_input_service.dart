@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -40,8 +41,6 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
 
   TextInputConnection? _textInputConnection;
 
-  final String debounceKey = 'updateEditingValue';
-
   // when using gesture to move cursor on mobile, the floating cursor will be visible
   bool _isFloatingCursorVisible = false;
 
@@ -83,8 +82,6 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
       );
     }
 
-    Debounce.cancel(debounceKey);
-
     _textInputConnection!
       ..setEditingState(formattedValue)
       ..show();
@@ -113,23 +110,28 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
     }
 
     final deltas = getTextEditingDeltas(currentTextEditingValue, value);
-    // On mobile, the IME will send a lot of updateEditingValue events, so we
-    // need to debounce it to combine them together.
-    Debounce.debounce(
-      debounceKey,
-      PlatformExtension.isMobile
-          ? const Duration(milliseconds: 10)
-          : Duration.zero,
-      () async {
-        final oldValue = _currentTextEditingValue?.copyWith();
-        currentTextEditingValue = value;
-        final willApply = await apply(deltas);
-        if (!willApply) {
-          currentTextEditingValue = oldValue;
-          _textInputConnection?.setEditingState(oldValue!);
-        }
-      },
-    );
+    // Patch: apply each value as it arrives. 6.2.0 waited 10 ms on mobile to
+    // merge values, but the platform types the next hardware key once the
+    // framework has answered its key event, which happens inside that wait.
+    // An edit that rewrites the text (Return starting a new line, a
+    // shortcut) then reached the platform after it had typed the next key
+    // into its old text, and that stale text was read against the new line,
+    // pasting the line before the caret into it. A merged Return and letter
+    // also missed the Return shortcut.
+    final oldValue = _currentTextEditingValue?.copyWith();
+    currentTextEditingValue = value;
+    unawaited(_apply(deltas, oldValue));
+  }
+
+  Future<void> _apply(
+    List<TextEditingDelta> deltas,
+    TextEditingValue? oldValue,
+  ) async {
+    final willApply = await apply(deltas);
+    if (!willApply) {
+      currentTextEditingValue = oldValue;
+      _textInputConnection?.setEditingState(oldValue!);
+    }
   }
 
   @override
