@@ -41,6 +41,12 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
 
   TextInputConnection? _textInputConnection;
 
+  final String debounceKey = 'updateEditingValue';
+
+  // Patch: the values applied so far, one after another, so a rolled-back
+  // value is never undone after a newer one has been applied.
+  Future<void> _applying = Future<void>.value();
+
   // when using gesture to move cursor on mobile, the floating cursor will be visible
   bool _isFloatingCursorVisible = false;
 
@@ -82,6 +88,8 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
       );
     }
 
+    Debounce.cancel(debounceKey);
+
     _textInputConnection!
       ..setEditingState(formattedValue)
       ..show();
@@ -110,27 +118,54 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
     }
 
     final deltas = getTextEditingDeltas(currentTextEditingValue, value);
-    // Patch: apply each value as it arrives. 6.2.0 waited 10 ms on mobile to
-    // merge values, but the platform types the next hardware key once the
-    // framework has answered its key event, which happens inside that wait.
-    // An edit that rewrites the text (Return starting a new line, a
-    // shortcut) then reached the platform after it had typed the next key
-    // into its old text, and that stale text was read against the new line,
-    // pasting the line before the caret into it. A merged Return and letter
-    // also missed the Return shortcut.
-    final oldValue = _currentTextEditingValue?.copyWith();
-    currentTextEditingValue = value;
-    unawaited(_apply(deltas, oldValue));
+
+    // Patch: on iOS, apply each value as it arrives. A hardware key reaches
+    // the platform's text field once the framework has answered its key
+    // event, so any wait here lets the field type the next key into its old
+    // text before an edit that rewrote it (Return starting a new line, a
+    // shortcut) sends the new text back. That stale text was then read
+    // against the new line, pasting the line before the caret into it.
+    if (PlatformExtension.isIOSTarget) {
+      _applyValue(deltas, value);
+      return;
+    }
+
+    // On mobile, the IME will send a lot of updateEditingValue events, so we
+    // need to debounce it to combine them together.
+    Debounce.debounce(
+      debounceKey,
+      PlatformExtension.isMobile
+          ? const Duration(milliseconds: 10)
+          : Duration.zero,
+      () => _applyValue(deltas, value),
+    );
   }
 
-  Future<void> _apply(
+  void _applyValue(List<TextEditingDelta> deltas, TextEditingValue value) {
+    final oldValue = _currentTextEditingValue?.copyWith();
+    currentTextEditingValue = value;
+    _applying =
+        _applying.then((_) => _applyOrRollBack(deltas, value, oldValue));
+  }
+
+  Future<void> _applyOrRollBack(
     List<TextEditingDelta> deltas,
+    TextEditingValue value,
     TextEditingValue? oldValue,
   ) async {
-    final willApply = await apply(deltas);
-    if (!willApply) {
+    try {
+      final willApply = await apply(deltas);
+      // Patch: roll back only while this value is still the latest. A newer
+      // value, or close(), has replaced it otherwise, and rolling back would
+      // put the field and the document out of step.
+      if (willApply || oldValue == null || currentTextEditingValue != value) {
+        return;
+      }
       currentTextEditingValue = oldValue;
-      _textInputConnection?.setEditingState(oldValue!);
+      _textInputConnection?.setEditingState(oldValue);
+    } catch (error, stackTrace) {
+      // Keep the queue going; report the failure as an unawaited one would.
+      Zone.current.handleUncaughtError(error, stackTrace);
     }
   }
 

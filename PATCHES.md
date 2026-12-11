@@ -58,20 +58,26 @@ and glides between lines. Android keeps 6.2.0's lens.
 puts in `selectionExtraInfo` on every step of a handle or caret drag, so an
 app can keep its own selection menu hidden until the drag ends.
 
-## 5. Text input values applied as they arrive
+## 5. Text input on iOS: values applied as they arrive
 
 `lib/src/editor/editor_component/service/ime/non_delta_input_service.dart`.
 6.2.0 held each value the platform sent for 10 ms on mobile, to merge
-several into one edit. A hardware key reaches the platform's text field only
-after the framework has answered its key event, and the framework answers
-inside that wait. So when an edit rewrote the text the platform holds
-(Return starting a new line, a markdown shortcut), the new value reached the
-platform after it had already typed the next key into its old text. The
-service then read that stale text against the new line and inserted all of
-it: Return then a quick letter at the end of a line pasted the line, a
-newline and the letter into the new line. A Return and a letter merged
-inside one wait also came through as one two-character insertion and missed
-the Return shortcut.
+several into one edit. On iOS a hardware key reaches the platform's text
+field only after the framework has answered its key event, and the
+framework answers inside that wait. So when an edit rewrote the text the
+platform holds (Return starting a new line, a markdown shortcut), the new
+value reached the platform after it had already typed the next key into its
+old text. The service then read that stale text against the new line and
+inserted all of it: Return then a quick letter at the end of a line pasted
+the line, a newline and the letter into the new line. A Return and a letter
+merged inside one wait also came through as one two-character insertion and
+missed the Return shortcut.
 
-Each value is now applied on arrival, as on desktop, so the value an edit
-sends back goes out before the framework reads its next message.
+- On iOS (`isIOSTarget`, patch 2) each value is applied on arrival, so the
+  value an edit sends back goes out before the framework reads its next
+  message. Android keeps the 10 ms merge, since its keyboards send several
+  values per keystroke; desktop keeps applying at once.
+- Values are applied one after another, and a value an interceptor refused
+  is rolled back only while it is still the latest one. Before, two quick
+  values could roll back out of order, or after `close()` dropped the value
+  to roll back to.
