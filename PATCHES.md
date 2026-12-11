@@ -77,7 +77,7 @@ missed the Return shortcut.
   value an edit sends back goes out before the framework reads its next
   message. Android keeps the 10 ms merge, since its keyboards send several
   values per keystroke; desktop keeps applying at once.
-- Values are applied one after another, and a value an interceptor refused
-  is rolled back only while it is still the latest one. Before, two quick
-  values could roll back out of order, or after `close()` dropped the value
-  to roll back to.
+- On iOS the values are applied one after another. Everywhere, a value an
+  interceptor refused is rolled back only while it is still the latest one,
+  and not at all once `close()` has dropped the value to roll back to; 6.2.0
+  could roll back out of order, or crash on the missing value.

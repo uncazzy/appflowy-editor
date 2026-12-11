@@ -43,8 +43,7 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
 
   final String debounceKey = 'updateEditingValue';
 
-  // Patch: the values applied so far, one after another, so a rolled-back
-  // value is never undone after a newer one has been applied.
+  // Patch: the values applied so far on iOS.
   Future<void> _applying = Future<void>.value();
 
   // when using gesture to move cursor on mobile, the floating cursor will be visible
@@ -126,7 +125,13 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
     // shortcut) sends the new text back. That stale text was then read
     // against the new line, pasting the line before the caret into it.
     if (PlatformExtension.isIOSTarget) {
-      _applyValue(deltas, value);
+      final oldValue = _currentTextEditingValue?.copyWith();
+      currentTextEditingValue = value;
+      // Patch: one after another, so a rolled-back value is never undone
+      // after a newer one has been applied.
+      _applying = _applying.then(
+        (_) => _applyOrRollBack(deltas, value, oldValue),
+      );
       return;
     }
 
@@ -137,15 +142,12 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
       PlatformExtension.isMobile
           ? const Duration(milliseconds: 10)
           : Duration.zero,
-      () => _applyValue(deltas, value),
+      () async {
+        final oldValue = _currentTextEditingValue?.copyWith();
+        currentTextEditingValue = value;
+        await _applyOrRollBack(deltas, value, oldValue);
+      },
     );
-  }
-
-  void _applyValue(List<TextEditingDelta> deltas, TextEditingValue value) {
-    final oldValue = _currentTextEditingValue?.copyWith();
-    currentTextEditingValue = value;
-    _applying =
-        _applying.then((_) => _applyOrRollBack(deltas, value, oldValue));
   }
 
   Future<void> _applyOrRollBack(
